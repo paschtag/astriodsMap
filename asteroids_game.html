@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WORD DESTROYER — Death to Your Winter Map Scores</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    color: #fff;
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #gameCanvas { display: block; position: absolute; top: 0; left: 0; }
+
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 12px 20px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .hud-block { display: flex; flex-direction: column; gap: 2px; }
+  .hud-label { font-size: 10px; letter-spacing: 3px; color: #ff4400; text-transform: uppercase; }
+  .hud-value { font-family: 'Orbitron', sans-serif; font-size: 22px; font-weight: 700; color: #ff6600; text-shadow: 0 0 10px #ff4400; }
+  .lives-display { display: flex; gap: 6px; margin-top: 4px; }
+  .life-ship { width: 16px; height: 16px; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 18px solid #ff6600; filter: drop-shadow(0 0 4px #ff4400); }
+
+  #shopBtn {
+    position: absolute; top: 12px; right: 20px; z-index: 11;
+    background: transparent; border: 1px solid #ff8800;
+    color: #ffaa00; font-family: 'Orbitron', sans-serif;
+    font-size: 11px; letter-spacing: 2px; padding: 7px 16px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  #shopBtn:hover { background: #ff8800; color: #000; box-shadow: 0 0 16px #ff8800; }
+
+  #upgradeHud {
+    position: absolute; bottom: 38px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; gap: 12px; z-index: 10; pointer-events: none;
+  }
+
+  .upg-pip { font-size: 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .upg-dots { display: flex; gap: 3px; }
+  .upg-dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid #441100; background: transparent; }
+  .upg-dot.filled { background: #ff6600; border-color: #ff6600; box-shadow: 0 0 4px #ff4400; }
+  .upg-dot.max { background: #ffff00; border-color: #ffff00; box-shadow: 0 0 6px #ffcc00; }
+
+  #overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 20; background: rgba(0,0,0,0.88); overflow-y: auto;
+  }
+  #overlay.hidden { display: none; }
+
+  #shopOverlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    z-index: 25; background: rgba(0,0,0,0.96); overflow-y: auto; padding: 24px 12px;
+  }
+  #shopOverlay.hidden { display: none; }
+
+  .shop-title {
+    font-family: 'Orbitron', sans-serif; font-size: clamp(18px, 4vw, 32px);
+    font-weight: 900; color: #ffaa00; letter-spacing: 6px;
+    margin-bottom: 4px; text-shadow: 0 0 20px #ff8800;
+  }
+
+  .shop-credits { font-family: 'Orbitron', sans-serif; font-size: 15px; color: #ff6600; letter-spacing: 3px; margin-bottom: 20px; }
+  .shop-credits span { color: #ffff00; }
+
+  .shop-section-label {
+    width: clamp(300px, 88vw, 860px);
+    font-size: 10px; letter-spacing: 4px; color: #663300;
+    border-bottom: 1px solid #331100; padding-bottom: 4px;
+    margin-bottom: 10px; margin-top: 4px;
+  }
+
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px;
+    width: clamp(300px, 88vw, 860px);
+    margin-bottom: 16px;
+  }
+
+  .shop-card {
+    border: 1px solid #2a1000; padding: 14px 12px;
+    cursor: pointer; transition: all 0.18s;
+    background: #060300; position: relative; overflow: hidden;
+  }
+  .shop-card:hover:not(.maxed):not(.cant-afford) { border-color: #ff6600; background: #110600; box-shadow: 0 0 14px #ff440033; }
+  .shop-card.maxed { border-color: #554400; opacity: 0.55; cursor: default; }
+  .shop-card.cant-afford { opacity: 0.35; cursor: default; }
+  .shop-card.danger-card { border-color: #440000; }
+  .shop-card.danger-card:hover:not(.maxed):not(.cant-afford) { border-color: #ff2200; box-shadow: 0 0 14px #ff000033; }
+
+  .card-icon { font-size: 24px; margin-bottom: 6px; line-height: 1; }
+  .card-name { font-family: 'Orbitron', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 2px; color: #ffaa44; margin-bottom: 4px; }
+  .danger-card .card-name { color: #ff5555; }
+  .card-desc { font-size: 9px; color: #664422; letter-spacing: 1px; line-height: 1.5; margin-bottom: 10px; }
+  .danger-card .card-desc { color: #663333; }
+
+  .card-footer { display: flex; justify-content: space-between; align-items: center; }
+  .card-cost { font-family: 'Orbitron', sans-serif; font-size: 12px; color: #ffcc00; font-weight: 700; }
+  .card-level { display: flex; gap: 4px; }
+  .card-pip { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #441100; background: transparent; }
+  .card-pip.on { background: #ff6600; border-color: #ff6600; }
+  .card-pip.maxpip { background: #ffff00; border-color: #ffff00; }
+
+  .badge-maxed { position: absolute; top: 6px; right: 6px; font-size: 8px; letter-spacing: 2px; color: #ffff00; border: 1px solid #ffff0044; padding: 2px 5px; }
+  .badge-danger { position: absolute; top: 6px; right: 6px; font-size: 8px; letter-spacing: 2px; color: #ff4444; border: 1px solid #ff444444; padding: 2px 5px; }
+
+  .overlay-title { font-family: 'Orbitron', sans-serif; font-size: clamp(24px, 5vw, 48px); font-weight: 900; color: #ff4400; text-shadow: 0 0 20px #ff4400, 0 0 40px #ff2200; text-align: center; letter-spacing: 4px; margin-bottom: 8px; animation: flicker 2s infinite; }
+  .overlay-sub { font-size: clamp(11px, 2vw, 14px); color: #ff8844; letter-spacing: 3px; text-align: center; margin-bottom: 32px; }
+
+  @keyframes flicker { 0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:.7} 94%{opacity:1} 96%{opacity:.5} 97%{opacity:1} }
+
+  .score-display { font-family: 'Orbitron', sans-serif; font-size: 32px; color: #ffaa00; margin-bottom: 8px; }
+  .score-label { font-size: 12px; color: #ff6600; letter-spacing: 3px; margin-bottom: 32px; }
+
+  #nameInput {
+    background: transparent; border: none; border-bottom: 2px solid #ff4400;
+    color: #fff; font-family: 'Orbitron', sans-serif; font-size: 20px;
+    text-align: center; outline: none; width: 200px; padding: 6px;
+    margin-bottom: 8px; letter-spacing: 2px;
+  }
+  #nameInput::placeholder { color: #663300; }
+
+  .name-label { font-size: 11px; color: #ff6600; letter-spacing: 3px; margin-bottom: 24px; text-align: center; }
+
+  .btn {
+    background: transparent; border: 1px solid #ff4400; color: #ff6600;
+    font-family: 'Orbitron', sans-serif; font-size: 14px; letter-spacing: 3px;
+    padding: 12px 32px; cursor: pointer; text-transform: uppercase;
+    transition: all 0.2s; margin: 6px; min-width: 200px;
+  }
+  .btn:hover { background: #ff4400; color: #000; box-shadow: 0 0 20px #ff4400; }
+  .btn.primary { border-color: #ff6600; color: #ffaa00; }
+  .btn.primary:hover { background: #ff6600; }
+
+  #leaderboard { margin-top: 24px; width: clamp(280px, 50vw, 420px); border: 1px solid #330000; }
+  .lb-title { font-family: 'Orbitron', sans-serif; font-size: 11px; letter-spacing: 4px; color: #ff4400; text-align: center; padding: 8px; border-bottom: 1px solid #330000; background: #0a0000; }
+  .lb-entry { display: flex; justify-content: space-between; align-items: center; padding: 7px 16px; border-bottom: 1px solid #1a0000; }
+  .lb-entry:last-child { border-bottom: none; }
+  .lb-entry:nth-child(1) { background: #0d0500; }
+  .lb-entry:nth-child(2) { background: #080400; }
+  .lb-entry:nth-child(3) { background: #060300; }
+  .lb-rank { font-size: 11px; color: #662200; width: 24px; }
+  .lb-name { font-size: 13px; color: #ffaa66; flex: 1; padding: 0 8px; font-family: 'Orbitron', sans-serif; letter-spacing: 1px; }
+  .lb-score { font-family: 'Orbitron', sans-serif; font-size: 14px; color: #ff6600; font-weight: 700; }
+  .lb-empty { text-align: center; color: #442200; padding: 16px; font-size: 12px; letter-spacing: 2px; }
+
+  .controls-hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); font-size: 10px; color: #3a1800; letter-spacing: 3px; text-align: center; pointer-events: none; z-index: 10; white-space: nowrap; }
+
+  #levelFlash { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-family: 'Orbitron', sans-serif; font-size: 36px; font-weight: 900; color: #ff4400; text-shadow: 0 0 20px #ff4400; pointer-events: none; z-index: 15; opacity: 0; letter-spacing: 6px; }
+  #levelFlash.show { animation: levelPop 1.8s ease-out forwards; }
+  @keyframes levelPop { 0%{opacity:0;transform:translate(-50%,-50%) scale(.6)} 20%{opacity:1;transform:translate(-50%,-50%) scale(1.1)} 60%{opacity:1;transform:translate(-50%,-50%) scale(1)} 100%{opacity:0;transform:translate(-50%,-50%) scale(1)} }
+
+  #purchaseFlash { position: absolute; top: 38%; left: 50%; transform: translate(-50%,-50%); font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 700; color: #ffff00; text-shadow: 0 0 16px #ffaa00; pointer-events: none; z-index: 30; opacity: 0; letter-spacing: 3px; text-align: center; }
+  #purchaseFlash.show { animation: purchasePop 1.2s ease-out forwards; }
+  @keyframes purchasePop { 0%{opacity:0;transform:translate(-50%,-50%) scale(.7)} 15%{opacity:1;transform:translate(-50%,-50%) scale(1.05)} 70%{opacity:1;transform:translate(-50%,-50%) scale(1)} 100%{opacity:0;transform:translate(-50%,-60%) scale(1)} }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="levelFlash"></div>
+<div id="purchaseFlash"></div>
+
+<div id="hud">
+  <div class="hud-block">
+    <div class="hud-label">Score</div>
+    <div class="hud-value" id="scoreDisplay">0</div>
+  </div>
+  <div class="hud-block" style="align-items:center;">
+    <div class="hud-label">Level</div>
+    <div class="hud-value" id="levelDisplay">1</div>
+  </div>
+  <div class="hud-block" style="align-items:flex-end;padding-right:110px;">
+    <div class="hud-label">Lives</div>
+    <div class="lives-display" id="livesDisplay"></div>
+  </div>
+</div>
+
+<button id="shopBtn" onclick="openShop()">⚙ SHOP [TAB]</button>
+
+<div id="upgradeHud"></div>
+
+<div id="overlay">
+  <div class="overlay-title" id="overlayTitle">WORD DESTROYER</div>
+  <div class="overlay-sub" id="overlaySub">DEATH TO YOUR WINTER MAP SCORES</div>
+  <div class="score-display" id="finalScore" style="display:none;"></div>
+  <div class="score-label" id="finalScoreLabel" style="display:none;">FINAL SCORE</div>
+  <div class="name-label" id="nameLabel" style="display:none;">ENTER YOUR NAME</div>
+  <input type="text" id="nameInput" maxlength="12" placeholder="ACE" style="display:none;" />
+  <button class="btn primary" id="mainBtn" onclick="handleMainBtn()">LAUNCH</button>
+  <button class="btn" id="secondBtn" onclick="handleSecondBtn()" style="display:none;">SKIP &amp; RESTART</button>
+  <div id="leaderboard">
+    <div class="lb-title">TOP DESTROYERS</div>
+    <div id="lbEntries"></div>
+  </div>
+</div>
+
+<div id="shopOverlay" class="hidden">
+  <div class="shop-title">⚙ ARMORY</div>
+  <div class="shop-credits">CREDITS: <span id="shopScore">0</span></div>
+
+  <div class="shop-section-label">— POWER UPGRADES —</div>
+  <div class="shop-grid" id="shopGridPower"></div>
+
+  <div class="shop-section-label">— CHAOS UPGRADES (risky but profitable) —</div>
+  <div class="shop-grid" id="shopGridChaos"></div>
+
+  <button class="btn primary" onclick="closeShop()" style="margin-top:8px;">▶ RESUME GAME</button>
+</div>
+
+<div class="controls-hint">WASD/ARROWS — MOVE &nbsp;|&nbsp; SPACE — FIRE &nbsp;|&nbsp; TAB — SHOP</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const WORDS = ['Death','to','your','winter','map','scores'];
+const PHRASE_COLORS = ['#ff4422','#ff6600','#ffaa00','#ff3355','#ff8800','#ffcc00'];
+
+let W, H;
+function resize(){ W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+// ── UPGRADES ──────────────────────────────────────────────────────────
+const UPGRADES = {
+  fireRate:     { name:'RAPID FIRE',   icon:'🔥', desc:'Cut time between shots. Melt words faster.', maxLevel:5, costs:[150,300,500,800,1200], type:'power' },
+  multiShot:    { name:'MULTI-SHOT',   icon:'💥', desc:'Fire extra bullets in a spread. LV1=3-way, LV2=5-way, LV3=7-way.', maxLevel:3, costs:[400,800,1500], type:'power' },
+  bulletSpeed:  { name:'BULLET VEL',   icon:'⚡', desc:'Bullets travel faster and reach targets sooner.', maxLevel:4, costs:[200,400,700,1100], type:'power' },
+  bigBullets:   { name:'OVERLOAD',     icon:'🌟', desc:'Bullets grow larger with wider hit radius.', maxLevel:3, costs:[350,750,1400], type:'power' },
+  thrustPower:  { name:'ENGINES',      icon:'🚀', desc:'Stronger thrust and higher top speed.', maxLevel:4, costs:[200,450,800,1300], type:'power' },
+  shield:       { name:'SHIELD',       icon:'🛡', desc:'Absorbs one hit per shield charge. Buy again for more charges.', maxLevel:3, costs:[500,1000,2000], type:'power' },
+  extraLife:    { name:'EXTRA LIFE',   icon:'❤', desc:'Gain one additional life. Max 6 lives.', maxLevel:3, costs:[600,1200,2400], type:'power' },
+  scoreBoost:   { name:'SCORE BOOST',  icon:'💰', desc:'All destructions worth +50% points per level.', maxLevel:3, costs:[300,700,1500], type:'power' },
+  asteroidSpeed:{ name:'SPEED CHAOS',  icon:'☠', desc:'DANGER: Words fly faster. Scores increase, so does risk.', maxLevel:4, costs:[100,200,350,600], type:'danger' },
+  asteroidCount:{ name:'WORD STORM',   icon:'💀', desc:'DANGER: More words active simultaneously.', maxLevel:4, costs:[100,200,350,600], type:'danger' },
+  asteroidSize: { name:'GIANT WORDS',  icon:'👹', desc:'DANGER: Words grow huge. Very hard to dodge.', maxLevel:3, costs:[150,300,600], type:'danger' },
+};
+
+let upgrades = {};
+Object.keys(UPGRADES).forEach(k => { upgrades[k] = 0; });
+
+function getStat(key){
+  const lvl = upgrades[key]||0;
+  switch(key){
+    case 'fireRate':     return Math.max(70, 220 - lvl*30);
+    case 'multiShot':   return lvl;
+    case 'bulletSpeed': return 10 + lvl*2;
+    case 'bigBullets':  return 3 + lvl*2;
+    case 'thrustPower': return 0.22 + lvl*0.07;
+    case 'scoreBoost':  return 1 + lvl*0.5;
+    case 'asteroidSpeed': return 1 + lvl*0.4;
+    case 'asteroidCount': return 4 + lvl*3;
+    case 'asteroidSize':  return 1 + lvl*0.45;
+  }
+}
+
+// ── STATE ─────────────────────────────────────────────────────────────
+let state = 'menu';
+let score = 0, lives = 3, level = 1;
+let combo = 0, comboTimer = 0, invincTimer = 0;
+let shieldCharges = 0;
+
+const ship = { x:0, y:0, vx:0, vy:0, angle:-Math.PI/2, thrust:false, alive:true, respawnTimer:0 };
+let bullets=[], asteroids=[], particles=[], stars=[], scorePopups=[];
+const keys={};
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if(e.code==='Space') e.preventDefault();
+  if(e.code==='Tab'){ e.preventDefault(); if(state==='playing') openShop(); }
+  if(state==='playing' && e.code==='Space') tryShoot();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// Stars
+function initStars(){
+  stars=[];
+  for(let i=0;i<120;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.5+0.3,brightness:Math.random()*0.7+0.3,twinkle:Math.random()*Math.PI*2});
+}
+initStars();
+
+// ── LEADERBOARD ───────────────────────────────────────────────────────
+function getLeaderboard(){ try{ return JSON.parse(localStorage.getItem('wordDestroyer_lb')||'[]'); }catch{ return []; } }
+function saveLeaderboard(lb){ localStorage.setItem('wordDestroyer_lb',JSON.stringify(lb)); }
+function addScore(name,sc){
+  const lb=getLeaderboard();
+  lb.push({name:(name.trim().toUpperCase()||'ACE'),score:sc});
+  lb.sort((a,b)=>b.score-a.score); lb.splice(10);
+  saveLeaderboard(lb); return lb;
+}
+function renderLeaderboard(){
+  const entries=document.getElementById('lbEntries');
+  const lb=getLeaderboard();
+  if(!lb.length){ entries.innerHTML='<div class="lb-empty">NO SCORES YET — BE THE FIRST</div>'; return; }
+  entries.innerHTML=lb.slice(0,8).map((e,i)=>`
+    <div class="lb-entry">
+      <div class="lb-rank">${(i+1).toString().padStart(2,'0')}</div>
+      <div class="lb-name">${e.name}</div>
+      <div class="lb-score">${e.score.toLocaleString()}</div>
+    </div>`).join('');
+}
+
+// ── SHOP ──────────────────────────────────────────────────────────────
+function openShop(){
+  if(state!=='playing') return;
+  state='shop';
+  renderShop();
+  document.getElementById('shopOverlay').classList.remove('hidden');
+}
+
+function closeShop(){
+  document.getElementById('shopOverlay').classList.add('hidden');
+  state='playing';
+  renderUpgradeHUD();
+}
+
+function makeCard(key, upg){
+  const lvl = upgrades[key];
+  const maxed = lvl >= upg.maxLevel;
+  const cost = maxed ? 0 : upg.costs[lvl];
+  const cantAfford = !maxed && score < cost;
+  const isDanger = upg.type === 'danger';
+  const pips = Array.from({length:upg.maxLevel},(_,i)=>{
+    const cls = i<lvl ? (lvl>=upg.maxLevel?'maxpip':'on') : '';
+    return `<div class="card-pip ${cls}"></div>`;
+  }).join('');
+  const badge = maxed ? '<div class="badge-maxed">MAXED</div>' : (isDanger ? '<div class="badge-danger">RISK</div>' : '');
+  return `<div class="shop-card ${isDanger?'danger-card':''} ${maxed?'maxed':''} ${cantAfford?'cant-afford':''}" onclick="buyUpgrade('${key}')">
+    ${badge}
+    <div class="card-icon">${upg.icon}</div>
+    <div class="card-name">${upg.name}</div>
+    <div class="card-desc">${upg.desc}<br><span style="color:#884422">LV ${lvl}/${upg.maxLevel}</span></div>
+    <div class="card-footer">
+      <div class="card-cost">${maxed ? '——' : cost.toLocaleString()+' pts'}</div>
+      <div class="card-level">${pips}</div>
+    </div>
+  </div>`;
+}
+
+function renderShop(){
+  document.getElementById('shopScore').textContent = score.toLocaleString();
+  const power = Object.entries(UPGRADES).filter(([,u])=>u.type==='power');
+  const danger = Object.entries(UPGRADES).filter(([,u])=>u.type==='danger');
+  document.getElementById('shopGridPower').innerHTML = power.map(([k,u])=>makeCard(k,u)).join('');
+  document.getElementById('shopGridChaos').innerHTML = danger.map(([k,u])=>makeCard(k,u)).join('');
+}
+
+function buyUpgrade(key){
+  const upg = UPGRADES[key];
+  const lvl = upgrades[key];
+  if(lvl >= upg.maxLevel) return;
+  const cost = upg.costs[lvl];
+  if(score < cost) return;
+  score -= cost;
+  upgrades[key]++;
+  if(key==='extraLife' && lives<6) lives++;
+  if(key==='shield') shieldCharges = upgrades.shield;
+  updateHUD();
+  renderShop();
+  renderUpgradeHUD();
+  const flash = document.getElementById('purchaseFlash');
+  flash.textContent = `${upg.icon} ${upg.name} LV${upgrades[key]}`;
+  flash.className=''; void flash.offsetWidth; flash.className='show';
+}
+
+function renderUpgradeHUD(){
+  const hud = document.getElementById('upgradeHud');
+  const active = Object.entries(upgrades).filter(([k,v])=>v>0 && UPGRADES[k].type==='power');
+  let html = active.map(([key,lvl])=>{
+    const upg = UPGRADES[key];
+    const maxed = lvl >= upg.maxLevel;
+    const dots = Array.from({length:upg.maxLevel},(_,i)=>{
+      const cls = i<lvl ? (maxed?'filled max':'filled') : '';
+      return `<div class="upg-dot ${cls}"></div>`;
+    }).join('');
+    return `<div class="upg-pip">${upg.icon}<div class="upg-dots">${dots}</div></div>`;
+  }).join('');
+  if(shieldCharges>0){
+    const dots = Array.from({length:upgrades.shield},(_,i)=>`<div class="upg-dot ${i<shieldCharges?'filled max':''}"></div>`).join('');
+    html += `<div class="upg-pip" style="color:#00aaff;">🛡<div class="upg-dots">${dots}</div></div>`;
+  }
+  hud.innerHTML = html;
+}
+
+// ── ASTEROIDS ─────────────────────────────────────────────────────────
+function spawnAsteroid(forcedWord){
+  const word = forcedWord || WORDS[Math.floor(Math.random()*WORDS.length)];
+  const side = Math.floor(Math.random()*4);
+  const speedMult = getStat('asteroidSpeed');
+  const speed = (0.5 + level*0.25 + Math.random()*0.8) * speedMult;
+  let x, y, vx, vy;
+  if(side===0)      { x=Math.random()*W; y=-40;    vx=(Math.random()-.5)*speed*1.5; vy=speed*(.5+Math.random()*.5); }
+  else if(side===1) { x=W+40;            y=Math.random()*H; vx=-speed; vy=(Math.random()-.5)*speed; }
+  else if(side===2) { x=Math.random()*W; y=H+40;   vx=(Math.random()-.5)*speed; vy=-speed; }
+  else              { x=-40;             y=Math.random()*H; vx=speed;  vy=(Math.random()-.5)*speed; }
+  const color = PHRASE_COLORS[WORDS.indexOf(word) % PHRASE_COLORS.length];
+  const sizeMult = getStat('asteroidSize');
+  const fontSize = Math.floor((16 + Math.random()*14) * sizeMult);
+  asteroids.push({ x,y,vx,vy,word,color, rotation:(Math.random()-.5)*.04, angle:Math.random()*Math.PI*2, hp:1, fontSize, points:word.length*10 + level*5 });
+}
+
+function spawnWave(){
+  const count = 3 + level*2;
+  for(let i=0;i<count;i++) setTimeout(()=>spawnAsteroid(), i*400);
+}
+
+// ── SHOOTING ──────────────────────────────────────────────────────────
+let lastShot = 0;
+function tryShoot(){
+  const now = Date.now();
+  if(now - lastShot < getStat('fireRate')) return;
+  lastShot = now;
+  const bspeed = getStat('bulletSpeed');
+  const spread = getStat('multiShot');
+  const bRadius = getStat('bigBullets');
+  const angles = [0];
+  if(spread>=1) angles.push(-.2,.2);
+  if(spread>=2) angles.push(-.38,.38);
+  if(spread>=3) angles.push(-.55,.55);
+  angles.forEach(da=>{
+    const a = ship.angle + da;
+    bullets.push({ x:ship.x+Math.cos(a)*18, y:ship.y+Math.sin(a)*18, vx:Math.cos(a)*bspeed+ship.vx*.3, vy:Math.sin(a)*bspeed+ship.vy*.3, life:60, trail:[], radius:bRadius });
+  });
+}
+
+// ── PARTICLES ─────────────────────────────────────────────────────────
+function explode(x,y,color,count=18){
+  for(let i=0;i<count;i++){
+    const a=(Math.PI*2/count)*i+Math.random()*.5, s=1+Math.random()*4;
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:40+Math.random()*30,maxLife:70,r:1+Math.random()*3,color});
+  }
+}
+function textExplode(x,y,word,color){
+  for(let i=0;i<word.length;i++){
+    const a=Math.random()*Math.PI*2, s=2+Math.random()*3;
+    particles.push({x:x+(i-word.length/2)*10,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,life:50+Math.random()*40,maxLife:90,r:3,color,char:word[i],rot:Math.random()*Math.PI*2,rotV:(Math.random()-.5)*.15});
+  }
+}
+function addPopup(x,y,text,color='#ffaa00'){ scorePopups.push({x,y,text,color,life:60,vy:-1.5}); }
+
+// ── SHIP ──────────────────────────────────────────────────────────────
+function resetShip(){ ship.x=W/2;ship.y=H/2;ship.vx=0;ship.vy=0;ship.angle=-Math.PI/2;ship.alive=true;ship.respawnTimer=0; }
+
+function drawShip(x,y,angle,alpha=1,thrustOn=false,shield=false){
+  ctx.save();
+  ctx.translate(x,y); ctx.rotate(angle); ctx.globalAlpha=alpha;
+  if(thrustOn){
+    const fp=.7+Math.random()*.3;
+    ctx.beginPath(); ctx.moveTo(-10,-6); ctx.lineTo(-18*fp,0); ctx.lineTo(-10,6); ctx.closePath();
+    ctx.fillStyle=`rgba(255,${100+Math.floor(Math.random()*100)},0,.8)`; ctx.fill();
+  }
+  ctx.beginPath(); ctx.moveTo(18,0); ctx.lineTo(-12,-10); ctx.lineTo(-6,0); ctx.lineTo(-12,10); ctx.closePath();
+  ctx.strokeStyle='#ff6600'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='rgba(255,80,0,.15)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(6,0,4,0,Math.PI*2); ctx.fillStyle='rgba(255,180,80,.6)'; ctx.fill();
+  if(shield){
+    ctx.rotate(-angle);
+    ctx.beginPath(); ctx.arc(0,0,30,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(0,180,255,${.35+Math.sin(Date.now()/180)*.2})`; ctx.lineWidth=2.5; ctx.stroke();
+    ctx.fillStyle='rgba(0,150,255,.05)'; ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawAsteroid(a){
+  ctx.save(); ctx.translate(a.x,a.y); ctx.rotate(a.angle);
+  ctx.font=`bold ${a.fontSize}px 'Orbitron',monospace`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor=a.color; ctx.shadowBlur=12;
+  ctx.fillStyle=a.color; ctx.fillText(a.word,0,0);
+  const mw=ctx.measureText(a.word).width, bh=a.fontSize+4;
+  ctx.shadowBlur=0; ctx.strokeStyle=a.color+'55'; ctx.lineWidth=1;
+  ctx.strokeRect(-mw/2-4,-bh/2-2,mw+8,bh+4);
+  ctx.restore();
+}
+
+function asteroidHitBox(a){
+  ctx.font=`bold ${a.fontSize}px 'Orbitron',monospace`;
+  const mw=ctx.measureText(a.word).width+8, mh=a.fontSize+8;
+  return {x:a.x-mw/2,y:a.y-mh/2,w:mw,h:mh};
+}
+
+function circleRect(cx,cy,cr,rx,ry,rw,rh){
+  const closestX=Math.max(rx,Math.min(cx,rx+rw)), closestY=Math.max(ry,Math.min(cy,ry+rh));
+  const dx=cx-closestX, dy=cy-closestY;
+  return dx*dx+dy*dy<=cr*cr;
+}
+
+// ── HUD ───────────────────────────────────────────────────────────────
+function updateHUD(){
+  document.getElementById('scoreDisplay').textContent=score.toLocaleString();
+  document.getElementById('levelDisplay').textContent=level;
+  const ld=document.getElementById('livesDisplay'); ld.innerHTML='';
+  for(let i=0;i<Math.min(lives,6);i++){ const d=document.createElement('div'); d.className='life-ship'; ld.appendChild(d); }
+}
+
+function showLevelFlash(txt){
+  const el=document.getElementById('levelFlash');
+  el.textContent=txt; el.className=''; void el.offsetWidth; el.className='show';
+}
+
+// ── GAME LOOP ─────────────────────────────────────────────────────────
+let spawnTimer=0, asteroidsDestroyed=0, asteroidsPerLevel=11, lastTime=0;
+
+function startGame(){
+  score=0; lives=3; level=1;
+  bullets=[]; asteroids=[]; particles=[]; scorePopups=[];
+  combo=0; comboTimer=0; invincTimer=0;
+  spawnTimer=0; asteroidsDestroyed=0; asteroidsPerLevel=11;
+  Object.keys(UPGRADES).forEach(k=>{ upgrades[k]=0; });
+  shieldCharges=0;
+  resetShip();
+  spawnWave();
+  state='playing';
+  document.getElementById('overlay').classList.add('hidden');
+  renderUpgradeHUD();
+  updateHUD();
+}
+
+function gameFrame(ts){
+  const dt = Math.min((ts-lastTime)/16.67, 3);
+  lastTime = ts;
+  ctx.clearRect(0,0,W,H);
+
+  // Stars
+  stars.forEach(s=>{
+    s.twinkle+=.02;
+    const alpha=s.brightness*(.6+.4*Math.sin(s.twinkle));
+    ctx.beginPath(); ctx.arc(s.x,s.y,Math.max(0,s.r),0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,200,150,${alpha})`; ctx.fill();
+  });
+
+  if(state!=='playing'){ requestAnimationFrame(gameFrame); return; }
+
+  const thrustKey = keys['ArrowUp']||keys['KeyW']||keys['ShiftLeft']||keys['ShiftRight'];
+  const leftKey   = keys['ArrowLeft']||keys['KeyA'];
+  const rightKey  = keys['ArrowRight']||keys['KeyD'];
+
+  if(ship.alive){
+    const turnSpeed=.055*dt, thrustForce=getStat('thrustPower')*dt;
+    const maxSpeed=8+level*.4+upgrades.thrustPower*1.2;
+    if(leftKey)  ship.angle-=turnSpeed;
+    if(rightKey) ship.angle+=turnSpeed;
+    ship.thrust=thrustKey;
+    if(thrustKey){
+      ship.vx+=Math.cos(ship.angle)*thrustForce;
+      ship.vy+=Math.sin(ship.angle)*thrustForce;
+      if(Math.random()<.4) particles.push({x:ship.x-Math.cos(ship.angle)*15,y:ship.y-Math.sin(ship.angle)*15,vx:-Math.cos(ship.angle)*2+(Math.random()-.5)*2,vy:-Math.sin(ship.angle)*2+(Math.random()-.5)*2,life:15,maxLife:15,r:2+Math.random()*2,color:Math.random()<.5?'#ff6600':'#ffaa00'});
+    }
+    const spd=Math.hypot(ship.vx,ship.vy);
+    if(spd>maxSpeed){ ship.vx=ship.vx/spd*maxSpeed; ship.vy=ship.vy/spd*maxSpeed; }
+    ship.vx*=.985; ship.vy*=.985;
+    ship.x=(ship.x+ship.vx*dt+W)%W;
+    ship.y=(ship.y+ship.vy*dt+H)%H;
+  } else {
+    ship.respawnTimer-=dt;
+    if(ship.respawnTimer<=0){ resetShip(); invincTimer=180; }
+  }
+
+  if(invincTimer>0) invincTimer-=dt;
+  if(keys['Space']&&ship.alive) tryShoot();
+
+  // Bullets
+  bullets=bullets.filter(b=>b.life>0);
+  bullets.forEach(b=>{
+    b.trail.push({x:b.x,y:b.y});
+    if(b.trail.length>6) b.trail.shift();
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+    if(b.x<0||b.x>W||b.y<0||b.y>H) b.life=0;
+  });
+
+  // Spawn
+  const maxOnScreen = getStat('asteroidCount');
+  spawnTimer-=dt;
+  if(spawnTimer<=0 && asteroids.length<maxOnScreen){ spawnAsteroid(); spawnTimer=Math.max(60-level*5,15); }
+
+  asteroids.forEach(a=>{
+    a.x+=a.vx*dt; a.y+=a.vy*dt; a.angle+=a.rotation*dt;
+    const pad=60;
+    if(a.x<-pad) a.x=W+pad; if(a.x>W+pad) a.x=-pad;
+    if(a.y<-pad) a.y=H+pad; if(a.y>H+pad) a.y=-pad;
+  });
+
+  // Bullet vs asteroid
+  for(let ai=asteroids.length-1;ai>=0;ai--){
+    const a=asteroids[ai], hb=asteroidHitBox(a);
+    for(let bi=bullets.length-1;bi>=0;bi--){
+      const b=bullets[bi];
+      if(circleRect(b.x,b.y,b.radius,hb.x,hb.y,hb.w,hb.h)){
+        bullets.splice(bi,1); a.hp--;
+        if(a.hp<=0){
+          combo++; comboTimer=120;
+          const scoreMult=getStat('scoreBoost');
+          const pts=Math.floor(a.points*(combo>1?combo:1)*scoreMult);
+          score+=pts; asteroidsDestroyed++;
+          textExplode(a.x,a.y,a.word,a.color);
+          explode(a.x,a.y,a.color,12);
+          addPopup(a.x,a.y-20,combo>1?`${pts} x${combo}`:`+${pts}`,combo>2?'#ffff00':'#ffaa00');
+          asteroids.splice(ai,1);
+          updateHUD();
+          if(asteroidsDestroyed>=asteroidsPerLevel){
+            asteroidsDestroyed=0; level++;
+            asteroidsPerLevel=8+level*3;
+            showLevelFlash(`LEVEL ${level}`);
+            updateHUD();
+            setTimeout(spawnWave,800);
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  if(comboTimer>0){ comboTimer-=dt; if(comboTimer<=0) combo=0; }
+
+  // Ship vs asteroid
+  if(ship.alive && invincTimer<=0){
+    for(let ai=asteroids.length-1;ai>=0;ai--){
+      const a=asteroids[ai];
+      const checkR=(shieldCharges>0?30:20)+a.fontSize*.35;
+      if(Math.hypot(ship.x-a.x,ship.y-a.y)<checkR){
+        if(shieldCharges>0){
+          shieldCharges--;
+          explode(ship.x,ship.y,'#00aaff',20);
+          addPopup(ship.x,ship.y-30,'SHIELD!','#00aaff');
+          invincTimer=80;
+          asteroids.splice(ai,1);
+          renderUpgradeHUD();
+        } else {
+          explode(ship.x,ship.y,'#ff6600',24);
+          ship.alive=false; ship.respawnTimer=120; lives--;
+          updateHUD();
+          if(lives<=0) setTimeout(()=>{ state='gameover'; showGameOver(); },1200);
+        }
+        break;
+      }
+    }
+  }
+
+  // Particles
+  particles=particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=.04*dt; p.life-=dt;
+    const alpha=p.life/p.maxLife;
+    ctx.save(); ctx.globalAlpha=alpha;
+    if(p.char){
+      ctx.translate(p.x,p.y); ctx.rotate(p.rot); p.rot+=p.rotV*dt;
+      ctx.font=`bold 12px 'Orbitron',monospace`;
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle=p.color; ctx.shadowColor=p.color; ctx.shadowBlur=6;
+      ctx.fillText(p.char,0,0);
+    } else {
+      const pr=Math.max(0,p.r*alpha);
+      ctx.beginPath(); ctx.arc(p.x,p.y,pr,0,Math.PI*2); ctx.fillStyle=p.color; ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  // Draw bullets
+  bullets.forEach(b=>{
+    b.trail.forEach((t,i)=>{
+      const a=(i/b.trail.length)*.5;
+      ctx.beginPath(); ctx.arc(t.x,t.y,Math.max(0,b.radius*.5),0,Math.PI*2);
+      ctx.fillStyle=`rgba(255,140,0,${a})`; ctx.fill();
+    });
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.radius,0,Math.PI*2);
+    ctx.fillStyle='#ffcc44'; ctx.shadowColor='#ffaa00'; ctx.shadowBlur=8; ctx.fill(); ctx.shadowBlur=0;
+  });
+
+  asteroids.forEach(drawAsteroid);
+
+  if(ship.alive){
+    const blink=invincTimer>0&&Math.floor(invincTimer/8)%2===0;
+    if(!blink){
+      drawShip(ship.x,ship.y,ship.angle,1,ship.thrust,shieldCharges>0);
+      [[-W,0],[W,0],[0,-H],[0,H]].forEach(([ox,oy])=>{
+        const nx=ship.x+ox,ny=ship.y+oy;
+        if(nx>-20&&nx<W+20&&ny>-20&&ny<H+20) drawShip(nx,ny,ship.angle,.4,false,false);
+      });
+    }
+  } else if(ship.respawnTimer>60){
+    const r=Math.max(0,50-(ship.respawnTimer-60)/2);
+    ctx.save(); ctx.globalAlpha=(ship.respawnTimer-60)/60*.5;
+    ctx.strokeStyle='#ff4400'; ctx.lineWidth=1; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.arc(W/2,H/2,r,0,Math.PI*2); ctx.stroke(); ctx.restore();
+  }
+
+  scorePopups=scorePopups.filter(p=>p.life>0);
+  scorePopups.forEach(p=>{
+    p.y+=p.vy; p.life--;
+    const alpha=Math.min(1,p.life/20);
+    ctx.save(); ctx.globalAlpha=alpha;
+    ctx.font=`bold 16px 'Orbitron',monospace`; ctx.textAlign='center';
+    ctx.fillStyle=p.color; ctx.shadowColor=p.color; ctx.shadowBlur=8;
+    ctx.fillText(p.text,p.x,p.y); ctx.restore();
+  });
+
+  if(combo>1&&comboTimer>0){
+    const alpha=Math.min(1,comboTimer/30);
+    ctx.save(); ctx.globalAlpha=alpha;
+    ctx.font=`900 28px 'Orbitron',monospace`; ctx.textAlign='center';
+    ctx.fillStyle='#ffff00'; ctx.shadowColor='#ffaa00'; ctx.shadowBlur=14;
+    ctx.fillText(`${combo}x COMBO`,W/2,H-60); ctx.restore();
+  }
+
+  // Early hint
+  if(level===1&&asteroidsDestroyed<4){
+    ctx.save();
+    ctx.globalAlpha=.3+.15*Math.sin(Date.now()/500);
+    ctx.font=`11px 'Share Tech Mono',monospace`; ctx.textAlign='center';
+    ctx.fillStyle='#ffaa00';
+    ctx.fillText('OPEN SHOP — TAB KEY — SPEND SCORE ON UPGRADES',W/2,52);
+    ctx.restore();
+  }
+
+  requestAnimationFrame(gameFrame);
+}
+
+// ── OVERLAYS ──────────────────────────────────────────────────────────
+function showGameOver(){
+  document.getElementById('overlay').classList.remove('hidden');
+  document.getElementById('overlayTitle').textContent='DESTROYED';
+  document.getElementById('overlaySub').textContent='THE WINTER MAP CLAIMS ANOTHER';
+  document.getElementById('finalScore').style.display='block';
+  document.getElementById('finalScore').textContent=score.toLocaleString();
+  document.getElementById('finalScoreLabel').style.display='block';
+  document.getElementById('nameLabel').style.display='block';
+  document.getElementById('nameInput').style.display='block';
+  document.getElementById('nameInput').value='';
+  document.getElementById('nameInput').focus();
+  document.getElementById('mainBtn').textContent='SAVE SCORE';
+  document.getElementById('secondBtn').style.display='inline-block';
+  document.getElementById('secondBtn').textContent='SKIP & RESTART';
+  renderLeaderboard();
+}
+
+function handleMainBtn(){
+  if(state==='menu'){ startGame(); requestAnimationFrame(gameFrame); return; }
+  if(state==='gameover'){
+    addScore(document.getElementById('nameInput').value, score);
+    renderLeaderboard(); resetForMenu();
+  }
+}
+
+function handleSecondBtn(){ if(state==='gameover') startGame(); }
+
+function resetForMenu(){
+  state='menu'; bullets=[]; asteroids=[]; particles=[]; scorePopups=[];
+  score=0; lives=3; level=1;
+  document.getElementById('overlay').classList.remove('hidden');
+  document.getElementById('overlayTitle').textContent='WORD DESTROYER';
+  document.getElementById('overlaySub').textContent='DEATH TO YOUR WINTER MAP SCORES';
+  document.getElementById('finalScore').style.display='none';
+  document.getElementById('finalScoreLabel').style.display='none';
+  document.getElementById('nameLabel').style.display='none';
+  document.getElementById('nameInput').style.display='none';
+  document.getElementById('mainBtn').textContent='LAUNCH';
+  document.getElementById('secondBtn').style.display='none';
+  updateHUD(); renderLeaderboard();
+}
+
+document.getElementById('nameInput').addEventListener('keydown', e=>{ if(e.key==='Enter') handleMainBtn(); });
+
+renderLeaderboard(); updateHUD();
+requestAnimationFrame(gameFrame);
+
+// ── MOBILE TOUCH ──────────────────────────────────────────────────────
+const touchLeft=document.createElement('div');
+const touchRight=document.createElement('div');
+const touchThrust=document.createElement('div');
+const touchFire=document.createElement('div');
+const touchShop=document.createElement('div');
+
+[touchLeft,touchRight,touchThrust,touchFire,touchShop].forEach(el=>{
+  el.style.cssText=`position:fixed;bottom:20px;z-index:30;border:1px solid #ff440055;border-radius:50%;width:54px;height:54px;display:flex;align-items:center;justify-content:center;color:#ff6600;font-family:monospace;font-size:18px;background:rgba(255,68,0,0.08);user-select:none;touch-action:none;`;
+  document.body.appendChild(el);
+});
+
+touchLeft.style.left='14px'; touchRight.style.left='76px';
+touchThrust.style.right='76px'; touchFire.style.right='14px';
+touchShop.style.right='14px'; touchShop.style.bottom='84px'; touchShop.style.fontSize='20px';
+
+touchLeft.textContent='◁'; touchRight.textContent='▷';
+touchThrust.textContent='△'; touchFire.textContent='●'; touchShop.textContent='⚙';
+
+touchLeft.addEventListener('touchstart', e=>{ e.preventDefault(); keys['ArrowLeft']=true; });
+touchLeft.addEventListener('touchend',   e=>{ e.preventDefault(); keys['ArrowLeft']=false; });
+touchRight.addEventListener('touchstart',e=>{ e.preventDefault(); keys['ArrowRight']=true; });
+touchRight.addEventListener('touchend',  e=>{ e.preventDefault(); keys['ArrowRight']=false; });
+touchThrust.addEventListener('touchstart',e=>{ e.preventDefault(); keys['ArrowUp']=true; });
+touchThrust.addEventListener('touchend', e=>{ e.preventDefault(); keys['ArrowUp']=false; });
+touchFire.addEventListener('touchstart', e=>{ e.preventDefault(); if(state==='playing') tryShoot(); });
+touchShop.addEventListener('touchstart', e=>{ e.preventDefault(); openShop(); });
+</script>
+</body>
+</html>
